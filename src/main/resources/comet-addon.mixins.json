@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "me.cute.addon.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPlayerEntityMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "EntitySlowMovementMixin",
+    "GameRendererMixin",
+    "HeldItemRendererMixin",
+    "InputAccessor",
+    "LivingEntitySprintMixin",
+    "PlayerEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

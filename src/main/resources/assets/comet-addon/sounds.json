@@ -1,0 +1,10 @@
+{
+  "itemlist_pickup": {
+    "sounds": [
+      {
+        "name": "comet-addon:itemlist_pickup",
+        "stream": false
+      }
+    ]
+  }
+}

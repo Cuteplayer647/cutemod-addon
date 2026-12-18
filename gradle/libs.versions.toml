@@ -1,0 +1,24 @@
+# 版本目录：所有版本号集中在这里，改版本只动这个文件。
+# 1.21.11 这一组版本与 Meteor Client 自己的 1.21.11 分支完全对齐。
+[versions]
+mod-version = "1.0.0"
+
+# Minecraft / Fabric  https://fabricmc.net/develop
+jdk = "21"
+minecraft = "1.21.11"
+yarn = "1.21.11+build.3"
+fabric-loader = "0.18.2"
+
+# Fabric Loom  https://github.com/FabricMC/fabric-loom
+loom = "1.14-SNAPSHOT"
+
+# Meteor Client  https://github.com/MeteorDevelopment/meteor-client/tree/1.21.11
+meteor = "1.21.11-SNAPSHOT"
+
+[libraries]
+minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
+fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+meteor-client = { module = "meteordevelopment:meteor-client", version.ref = "meteor" }
+
+[plugins]
+fabric-loom = { id = "fabric-loom", version.ref = "loom" }

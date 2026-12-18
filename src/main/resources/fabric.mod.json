@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "comet-addon",
+  "version": "${version}",
+  "name": "cutemod",
+  "description": "cutemod — a Meteor Client addon for Minecraft 1.21.11 (movement / mining / render / item HUD / AI auto-reply).",
+  "authors": [
+    "cuteac"
+  ],
+  "contact": {
+    "sources": "https://github.com/Cuteplayer647/cutemod-addon",
+    "issues": "https://github.com/Cuteplayer647/cutemod-addon/issues"
+  },
+  "icon": "assets/comet-addon/icon.png",
+  "environment": "client",
+  "entrypoints": {
+
+    "meteor": [
+      "me.cute.addon.CuteAddon"
+    ]
+  },
+  "mixins": [
+    "comet-addon.mixins.json"
+  ],
+  "custom": {
+    "meteor-client:color": "225,25,25",
+    "modmenu": {
+      "parent": {
+        "id": "meteor-client"
+      }
+    }
+  },
+  "depends": {
+    "java": ">=${jdk_version}",
+    "minecraft": "${minecraft_version}",
+    "meteor-client": "*"
+  }
+}
