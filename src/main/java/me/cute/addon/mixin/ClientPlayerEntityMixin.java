@@ -30,12 +30,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(ClientPlayerEntity.class)
 public abstract class ClientPlayerEntityMixin {
-    /** 玩家 tick 结束、渲染之前还原相机朝向（Meteor 的旋转流程已经结束）。 */
-    @Inject(method = "tick", at = @At("TAIL"))
-    private void cutemod$restoreRotation(CallbackInfo ci) {
-        MovementFix.restoreCameraRotation((ClientPlayerEntity) (Object) this);
-    }
-
     @Inject(method = "tickMovement", at = @At("HEAD"))
     private void cutemod$noSlowTick(CallbackInfo ci) {
         ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
@@ -43,6 +37,7 @@ public abstract class ClientPlayerEntityMixin {
         // 记录本 tick 的真实相机 yaw（此时 Meteor 还没应用静默旋转）
         MovementFix.captureCameraYaw(self);
         ElytraJump.preTick(self);
+        NoSlowPlus.tickGrimAlink(self);
     }
 
     /**

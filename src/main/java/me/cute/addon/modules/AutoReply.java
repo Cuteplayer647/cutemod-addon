@@ -553,7 +553,7 @@ public class AutoReply extends Module {
         if (translatable != null) {
             Object[] args = translatable.getArgs();
             if (args.length >= 2) {
-                String sender = argString(args[0]).trim();
+                String sender = cleanSenderName(argString(args[0]));
                 String content = argString(args[1]);
                 if (!sender.isEmpty()) return new Incoming(sender, content);
             }
@@ -572,7 +572,7 @@ public class AutoReply extends Module {
             Pattern.DOTALL
         );
         Matcher matcher = pattern.matcher(message.getString());
-        if (matcher.matches()) return new Incoming(matcher.group(1).trim(), matcher.group(2));
+        if (matcher.matches()) return new Incoming(cleanSenderName(matcher.group(1)), matcher.group(2));
 
         return null;
     }
@@ -612,6 +612,18 @@ public class AutoReply extends Module {
     private static String argString(Object arg) {
         if (arg instanceof Text text) return text.getString();
         return arg == null ? "" : String.valueOf(arg);
+    }
+
+    /**
+     * 清理 Vanilla 私信的发送者显示名：去掉 § 格式码和方括号占位（例如聊天头像模组注入的
+     * {@code [647_ShuHYK head]}），只留下真正能用于 /msg 的玩家名。
+     */
+    private static String cleanSenderName(String raw) {
+        if (raw == null) return "";
+
+        String name = raw.replaceAll("§.", "");
+        name = name.replaceAll("\\[[^\\]]*\\]", " ").trim();
+        return name;
     }
 
     // ------------------------------------------------------------------ 提示词

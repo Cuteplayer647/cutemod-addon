@@ -21,7 +21,7 @@
 ## 安装
 
 1. 按常规方式安装 Fabric Loader、Fabric API 和 Meteor Client，确认游戏能正常启动并打开 Meteor 菜单。
-2. 从 [Releases](https://github.com/Cuteplayer647/cutemod-addon/releases) 下载 `cutemod-1.0.0.jar`，放入 `.minecraft/mods/`。
+2. 从 [Releases](https://github.com/Cuteplayer647/cutemod-addon/releases) 下载 `cutemod-1.1.0.jar`，放入 `.minecraft/mods/`。
 3. 启动游戏，在 Meteor Client 的模块列表中可以看到新的 **cutemod** 分类。
 
 ---
@@ -36,19 +36,35 @@
 | AutoReply | `auto-reply` | 私信关键词触发 AI 自动回复 |
 | ElytraJump | `elytra-jump` | 贴地滑翔 |
 | ItemList | `item-list` | 渲染距离内掉落物 HUD 列表（原版字体） |
-| MovementFix | `movement-fix` | 静默转头时的移动方向修复 |
+| MovementFix | `movement-fix` | 静默转头时的移动方向修复（Hachimi / New） |
 | NoFallPlus | `no-fall-plus` | 摔落伤害取消 |
-| NoSlowPlus | `no-slow-plus` | 使用物品时的减速修改（Grim50 / NCP / Grim95 / Matrix） |
+| NoSlowPlus | `no-slow-plus` | 使用物品时的减速修改（Grim50 / NCP / Grim95 / Matrix / GrimAlink） |
 | NoWeb | `no-web` | 蜘蛛网不减速（Grim / GrimMineable 含蜘蛛网内停止疾跑） |
 | PacketMinePlus | `packet-mine-plus` | 快速挖掘 |
 | Shaders | `shaders` | 实体纯色描边 ESP |
 
 ### 注意事项
 
-- **MovementFix、Shaders**：目前**不完整/有问题，不建议使用**，后续修复。
+- **MovementFix**：推荐使用 **New** 模式（保持镜头方向移动，按键位按静默朝向换算）；**Hachimi** 为旧移植实现。
+- **Shaders**：目前**不完整/有问题，不建议使用**，后续修复。
+- **NoSlowPlus**：GrimAlink 模式只对弓 / 食物 / 药水生效，其它物品仍按 Grim50 处理。
 - **ElytraJump**：跨版本至 **1.20.5–1.20.6** 才能正常使用，其他版本可能引发回弹（rubber-band）。
 - Grim 相关模块（NoSlowPlus、NoFallPlus、NoWeb 等）可能随 Grim 更新而失效。
 - 部分模块移植 / 参考自 OpenHachimi 与 SlimefunHelper，详见文末致谢。
+
+---
+
+## 更新日志
+
+### v1.1.0
+
+- **MovementFix**：重做 **New** 模式——保持镜头方向移动，把移动方向换算成静默朝向下的 WASD 按键并发送，修复静默转头时的移动方向、疾跑与冲刺跳；修复静默 rotation 保持结束瞬间的偏移。
+- **NoSlowPlus**：新增 **GrimAlink** 模式——弓 / 食物 / 药水通过换手并延迟服务端回包来实现使用时无减速，其它物品按 Grim50 处理。
+- **AutoReply**：Vanilla 模式会清理发送者名中的 `§` 格式码，以及聊天头像模组注入的 `[...]` 占位。
+
+### v1.0.0
+
+- 初始发布。
 
 ---
 

@@ -1,28 +1,66 @@
 package me.cute.addon.modules;
 
 import me.cute.addon.CuteAddon;
+import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.packets.PacketEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import meteordevelopment.meteorclient.systems.modules.combat.AutoTotem;
+import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.item.BowItem;
 import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.PotionItem;
 import net.minecraft.item.ShieldItem;
 import net.minecraft.item.TridentItem;
+import net.minecraft.item.consume.UseAction;
+import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
+import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntitiesDestroyS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityEquipmentUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityPositionS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityPositionSyncS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntitySetHeadYawS2CPacket;
+import net.minecraft.network.packet.s2c.play.HealthUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.common.KeepAliveS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlaySoundFromEntityS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
+import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardScoreResetS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import net.minecraft.util.PlayerInput;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 
 /**
  * 使用物品时的减速修改，全部逻辑移植自 OpenHachimi {@code module/movement/NoSlow.java}。
@@ -38,6 +76,8 @@ import net.minecraft.util.PlayerInput;
  *       并在位置包发送前重发选中槽位（原文 {@code onSendImmediately} 的 NCP 分支）；</li>
  *   <li><b>Grim95</b>：使用中一直放大输入，但在"偶数 tick"用 {@code SWAP} 把手中物品换到空槽、
  *       移动包发完再换回来（原文 {@code onSendMovementPacketsTail3}），并带一堆前置条件。</li>
+ *   <li><b>GrimAlink</b>：弓/食物/药水使用前取消原使用包，改成 SWAP 换手再用另一只手重发使用包，
+ *       期间延迟服务端"重要"数据包（参考 Southside NoSlow），结束时补包并再换一次手换回来。</li>
  *   <li><b>Matrix</b>：不复刻原文，保留本项目原有做法（0.5 减速 + 放行疾跑）。</li>
  * </ul>
  */
@@ -46,7 +86,8 @@ public class NoSlowPlus extends Module {
         Grim50,
         NCP,
         Grim95,
-        Matrix
+        Matrix,
+        GrimAlink
     }
 
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -54,7 +95,7 @@ public class NoSlowPlus extends Module {
 
     private final Setting<Mode> mode = sgGeneral.add(new EnumSetting.Builder<Mode>()
         .name("mode")
-        .description("Grim50 / NCP / Grim95：移植自 OpenHachimi；Matrix：50% 减速 + 疾跑。")
+        .description("Grim50 / NCP / Grim95：移植自 OpenHachimi；Matrix：50% 减速 + 疾跑；GrimAlink：弓/食物/药水（其它物品按 Grim50）。")
         .defaultValue(Mode.Grim50)
         .build()
     );
@@ -115,8 +156,31 @@ public class NoSlowPlus extends Module {
     /** Grim95 每 tick 换物品时暂存的目标槽位（-1 = 没有待换回的）。 */
     private int grim95Slot = -1;
 
+    // ---------------------------------------------------------------------
+    //  GrimAlink 运行时状态
+    // ---------------------------------------------------------------------
+
+    /** 正在进行 GrimAlink 流程（已把服务端视角的副手/主手交换）。 */
+    private boolean alinkActive;
+    /** 正在延迟服务端发来的数据包。netty 线程也会读，必须 volatile。 */
+    private volatile boolean alinkDelayActive;
+    /** 开始流程时的连接，用来避免把旧连接的延迟包应用到新连接。 */
+    private ClientPlayNetworkHandler alinkConnection;
+    /** 延迟的服务端数据包，按收到顺序保存。 */
+    private final Deque<Packet<?>> alinkQueue = new ArrayDeque<>();
+    /** 被临时停用的 Meteor AutoTotem（流程结束后恢复）。 */
+    private AutoTotem pausedAutoTotem;
+    private boolean pausedAutoTotemChatFeedback;
+    /** 是否已经发过开始时的 SWAP（结束时需要再换回来）。 */
+    private boolean alinkSwapPending;
+    /** 本次使用的 tick 计数 / 上限（参考 Southside：食物/药水 32、弓 35，这里留 1 tick 余量）。 */
+    private int alinkTicks;
+    private int alinkLimit;
+    /** 结束后延迟恢复 AutoTotem 的 tick 数（等换手同步包回来）。 */
+    private int alinkResumeTotemTicks;
+
     public NoSlowPlus() {
-        super(CuteAddon.CATEGORY, "no-slow-plus", "使用物品时的减速修改：Grim50 / NCP / Grim95 / Matrix。");
+        super(CuteAddon.CATEGORY, "no-slow-plus", "使用物品时的减速修改：Grim50 / NCP / Grim95 / Matrix / GrimAlink。");
     }
 
     private static NoSlowPlus instance() {
@@ -156,6 +220,11 @@ public class NoSlowPlus extends Module {
                 // 副手使用时只在奇数 tick 生效
                 if (player.getActiveHand() == Hand.OFF_HAND && (useTime <= 1 || useTime % 2 == 0)) yield false;
                 yield true;
+            }
+            case GrimAlink -> {
+                // 弓/食物/药水走 GrimAlink 流程时全程无减速；其他物品仍按 Grim50 的奇数 tick 规则
+                if (module.alinkActive) yield true;
+                yield useTime > 1 && useTime % 2 != 0;
             }
             default -> false;
         };
@@ -316,5 +385,273 @@ public class NoSlowPlus extends Module {
         if (module.spear.get() && active.isIn(ItemTags.SPEARS)) return true;
 
         return false;
+    }
+
+    /** GrimAlink 的适用范围：弓 / 食物 / 药水（还要满足 Items 分组里对应类别勾选）。 */
+    private static boolean isAlinkUse(NoSlowPlus module, ItemStack stack, UseAction action) {
+        if (stack.isEmpty()) return false;
+
+        if (module.bow.get() && action == UseAction.BOW && stack.getItem() instanceof BowItem) return true;
+        if (module.food.get() && action == UseAction.EAT && stack.get(net.minecraft.component.DataComponentTypes.FOOD) != null) return true;
+        if (module.waterBottle.get() && action == UseAction.DRINK && stack.getItem() instanceof PotionItem) return true;
+
+        return false;
+    }
+
+    /** 参考 Southside NoSlow：两只手都能“使用”或拿着同一种物品时不做换手。 */
+    private static boolean bothHandsUsable(ClientPlayerEntity player) {
+        ItemStack main = player.getMainHandStack();
+        ItemStack off = player.getOffHandStack();
+        if (main.isEmpty() || off.isEmpty()) return false;
+        if (ItemStack.areItemsEqual(main, off)) return true;
+        return isUsableUseAction(main.getUseAction()) && isUsableUseAction(off.getUseAction());
+    }
+
+    private static boolean isUsableUseAction(UseAction action) {
+        return action == UseAction.EAT || action == UseAction.DRINK || action == UseAction.BOW || action == UseAction.CROSSBOW;
+    }
+
+    /** 客户端本地交换主手槽与副手槽（不发包；服务端那边由 SWAP_ITEM_WITH_OFFHAND 动作包交换）。 */
+    private static void mirrorSwapHands(ClientPlayerEntity player) {
+        ItemStack main = player.getStackInHand(Hand.MAIN_HAND);
+        ItemStack off = player.getStackInHand(Hand.OFF_HAND);
+        player.setStackInHand(Hand.MAIN_HAND, off);
+        player.setStackInHand(Hand.OFF_HAND, main);
+    }
+
+    // ------------------------------------------------------------------
+    //  GrimAlink：交换副手 + 延迟服务端数据包（参考 Southside NoSlow）
+    // ------------------------------------------------------------------
+
+    /** 由 {@code ClientPlayerEntityMixin} 在 {@code tickMovement} HEAD 调用：计数与收尾。 */
+    public static void tickGrimAlink(ClientPlayerEntity player) {
+        NoSlowPlus module = instance();
+        if (module == null || player == null) return;
+
+        MinecraftClient client = mc();
+
+        // 收尾后等换手同步包回来再恢复 AutoTotem
+        if (module.alinkResumeTotemTicks > 0 && --module.alinkResumeTotemTicks == 0) {
+            module.resumeAutoTotem();
+        }
+
+        if (module.alinkActive
+            && (module.alinkConnection == null || client.getNetworkHandler() != module.alinkConnection)) {
+            module.finishGrimAlink(false, false);
+            return;
+        }
+
+        if (!module.isActive() || module.mode.get() != Mode.GrimAlink) {
+            if (module.alinkActive) module.finishGrimAlink(true, true);
+            return;
+        }
+
+        if (!module.alinkActive) return;
+
+        // 松手 / 被打断
+        if (!player.isUsingItem()) {
+            module.finishGrimAlink(true, true);
+            return;
+        }
+
+        // 到时间：让客户端松开使用键，然后收尾
+        if (++module.alinkTicks >= module.alinkLimit) {
+            client.options.useKey.setPressed(false);
+            module.finishGrimAlink(true, true);
+        }
+    }
+
+    /** 发包钩子：拦截“开始使用”包，按 GrimAlink 流程处理。 */
+    @EventHandler
+    private void onSendPacket(PacketEvent.Send event) {
+        if (!isActive() || mode.get() != Mode.GrimAlink || alinkActive) return;
+        if (!(event.packet instanceof PlayerInteractItemC2SPacket usePacket)) return;
+
+        MinecraftClient client = mc();
+        ClientPlayerEntity player = client.player;
+        if (player == null || client.getNetworkHandler() == null) return;
+
+        ItemStack stack = player.getStackInHand(usePacket.getHand());
+        UseAction action = stack.getUseAction();
+        if (!isAlinkUse(this, stack, action)) return;
+
+        // 只有客户端本地真的成功开始使用（例如满饱食度吃普通食物时 use() 会返回 FAIL、不会进入使用状态）才处理，
+        // 否则不能绕过原版的"现在不能吃"检查把食物换到副手强行开吃。
+        if (!player.isUsingItem()
+            || player.getActiveHand() != usePacket.getHand()
+            || !ItemStack.areItemsEqual(player.getActiveItem(), stack)) {
+            return;
+        }
+
+        alinkActive = true;
+        alinkTicks = -1;
+        alinkLimit = action == UseAction.BOW ? 35 : 33;
+        alinkConnection = client.getNetworkHandler();
+        alinkSwapPending = false;
+
+        // 期间暂停 Meteor 的 AutoTotem，防止它把图腾强行换回副手打断流程
+        pauseAutoTotem();
+
+        synchronized (alinkQueue) {
+            alinkQueue.clear();
+            alinkDelayActive = true;
+        }
+
+        if (bothHandsUsable(player)) {
+            // 参考 Southside：两只手都能用时不做换手，只延迟服务端包 + 不减速
+            return;
+        }
+
+        // 取消原来的使用包，改成：SWAP 换手 -> 用另一只手重新发“开始使用”包
+        event.cancel();
+        alinkSwapPending = true;
+
+        event.sendSilently(new PlayerActionC2SPacket(
+            PlayerActionC2SPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ORIGIN, Direction.DOWN
+        ));
+
+        Hand otherHand = usePacket.getHand() == Hand.MAIN_HAND ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        event.sendSilently(new PlayerInteractItemC2SPacket(
+            otherHand, usePacket.getSequence(), usePacket.getYaw(), usePacket.getPitch()
+        ));
+
+        // 客户端本地也做同样的换手，并在另一只手上继续“使用”（本地看得见切换，且和服务端一致）
+        mirrorSwapHands(player);
+        player.clearActiveItem();
+        player.setCurrentHand(otherHand);
+    }
+
+    private void finishGrimAlink(boolean applyDelayed, boolean swapBack) {
+        if (!alinkActive && !alinkDelayActive && !alinkSwapPending && pausedAutoTotem == null) return;
+
+        MinecraftClient client = mc();
+        boolean sameConnection = alinkConnection != null && client.getNetworkHandler() == alinkConnection;
+
+        alinkActive = false;
+
+        // 1) 按原顺序补上延迟的服务端数据包
+        List<Packet<?>> delayed;
+        synchronized (alinkQueue) {
+            alinkDelayActive = false;
+            delayed = new ArrayList<>(alinkQueue);
+            alinkQueue.clear();
+        }
+
+        if (applyDelayed && sameConnection) {
+            ClientPlayNetworkHandler handler = client.getNetworkHandler();
+            for (Packet<?> packet : delayed) {
+                try {
+                    applyPacket(handler, packet);
+                } catch (Throwable t) {
+                    CuteAddon.LOG.warn("GrimAlink: failed to apply delayed packet {}: {}", packet.getClass().getName(), t.toString());
+                }
+            }
+        }
+
+        // 2) 再换一次手，把物品换回原来的手
+        if (swapBack && sameConnection && alinkSwapPending) {
+            client.getNetworkHandler().sendPacket(new PlayerActionC2SPacket(
+                PlayerActionC2SPacket.Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ORIGIN, Direction.DOWN
+            ));
+        }
+
+        boolean resumeNow = !sameConnection || !applyDelayed;
+        alinkSwapPending = false;
+        alinkTicks = 0;
+        alinkLimit = 0;
+        alinkConnection = null;
+
+        if (pausedAutoTotem != null) {
+            if (resumeNow) {
+                alinkResumeTotemTicks = 0;
+                resumeAutoTotem();
+            } else {
+                alinkResumeTotemTicks = 10;
+            }
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void applyPacket(ClientPlayNetworkHandler handler, Packet<?> packet) {
+        ((Packet) packet).apply(handler);
+    }
+
+    @EventHandler
+    private void onReceivePacket(PacketEvent.Receive event) {
+        if (!alinkDelayActive || event.packet == null) return;
+        if (!isActive() || mode.get() != Mode.GrimAlink) return;
+        if (!shouldDelayPacket(event.packet)) return;
+
+        synchronized (alinkQueue) {
+            if (!alinkDelayActive) return;
+            alinkQueue.addLast(event.packet);
+        }
+
+        event.cancel();
+    }
+
+    /**
+     * 参考 Southside：只延迟“重要”的服务端包（物品栏 / 实体数据 / 位置 / 玩家列表等），
+     * 聊天、音效、标题、记分板、实体移动、KeepAlive 等直接放行，避免长时间使用被踢或界面卡住。
+     */
+    private static boolean shouldDelayPacket(Packet<?> packet) {
+        return !(packet instanceof KeepAliveS2CPacket
+            || packet instanceof ChatMessageS2CPacket
+            || packet instanceof ProfilelessChatMessageS2CPacket
+            || packet instanceof BossBarS2CPacket
+            || packet instanceof ScoreboardDisplayS2CPacket
+            || packet instanceof ScoreboardObjectiveUpdateS2CPacket
+            || packet instanceof ScoreboardScoreUpdateS2CPacket
+            || packet instanceof ScoreboardScoreResetS2CPacket
+            || packet instanceof EntityEquipmentUpdateS2CPacket
+            || packet instanceof ClearTitleS2CPacket
+            || packet instanceof TitleS2CPacket
+            || packet instanceof SubtitleS2CPacket
+            || packet instanceof TitleFadeS2CPacket
+            || packet instanceof EntitiesDestroyS2CPacket
+            || packet instanceof HealthUpdateS2CPacket
+            || packet instanceof PlaySoundS2CPacket
+            || packet instanceof PlaySoundFromEntityS2CPacket
+            || packet instanceof EntitySetHeadYawS2CPacket
+            || packet instanceof EntityS2CPacket
+            || packet instanceof EntityPositionS2CPacket
+            || packet instanceof EntityPositionSyncS2CPacket
+            || packet instanceof EntityDamageS2CPacket);
+    }
+
+    @EventHandler
+    private void onGameLeft(GameLeftEvent event) {
+        if (alinkActive || alinkDelayActive || alinkSwapPending || pausedAutoTotem != null) {
+            finishGrimAlink(false, false);
+        }
+    }
+
+    @Override
+    public void onDeactivate() {
+        if (alinkActive || alinkDelayActive || alinkSwapPending || pausedAutoTotem != null) {
+            finishGrimAlink(true, true);
+        }
+    }
+
+    private void pauseAutoTotem() {
+        if (pausedAutoTotem != null) return;
+
+        AutoTotem totem = Modules.get().get(AutoTotem.class);
+        if (totem == null || !totem.isActive()) return;
+
+        pausedAutoTotem = totem;
+        pausedAutoTotemChatFeedback = totem.chatFeedback;
+        totem.chatFeedback = false;
+        totem.disable();
+    }
+
+    private void resumeAutoTotem() {
+        if (pausedAutoTotem == null) return;
+
+        AutoTotem totem = pausedAutoTotem;
+        pausedAutoTotem = null;
+
+        if (!totem.isActive()) totem.enable();
+        totem.chatFeedback = pausedAutoTotemChatFeedback;
     }
 }
