@@ -5,7 +5,9 @@
   "client": [
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
+    "EntityRenderManagerMixin",
     "EntitySlowMovementMixin",
+    "GameRendererAccessor",
     "GameRendererMixin",
     "HeldItemRendererMixin",
     "InputAccessor",

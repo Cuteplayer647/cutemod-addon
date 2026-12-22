@@ -21,7 +21,7 @@
 ## 安装
 
 1. 按常规方式安装 Fabric Loader、Fabric API 和 Meteor Client，确认游戏能正常启动并打开 Meteor 菜单。
-2. 从 [Releases](https://github.com/Cuteplayer647/cutemod-addon/releases) 下载 `cutemod-1.1.0.jar`，放入 `.minecraft/mods/`。
+2. 从 [Releases](https://github.com/Cuteplayer647/cutemod-addon/releases) 下载 `cutemod-1.1.1.jar`，放入 `.minecraft/mods/`。
 3. 启动游戏，在 Meteor Client 的模块列表中可以看到新的 **cutemod** 分类。
 
 ---
@@ -41,12 +41,13 @@
 | NoSlowPlus | `no-slow-plus` | 使用物品时的减速修改（Grim50 / NCP / Grim95 / Matrix / GrimAlink） |
 | NoWeb | `no-web` | 蜘蛛网不减速（Grim / GrimMineable 含蜘蛛网内停止疾跑） |
 | PacketMinePlus | `packet-mine-plus` | 快速挖掘 |
-| Shaders | `shaders` | 实体纯色描边 ESP |
+| Shaders | `shaders` | 实体着色器 ESP（OpenHachimi 同款效果） |
 
 ### 注意事项
 
 - **MovementFix**：推荐使用 **New** 模式（保持镜头方向移动，按键位按静默朝向换算）；**Hachimi** 为旧移植实现。
-- **Shaders**：目前**不完整/有问题，不建议使用**，后续修复。
+- **Shaders**：已移植 OpenHachimi 的同款效果（贴图/纯色、Custom/Bloom/Default/Off 描边、发光/内发光、DEFAULT/GRADIENT/MARBLE/RAINBOW 填充、点阵、图片混合、第一人称手部、箱子类等）。`texture` 只控制是否保留原版贴图，实体类别颜色始终叠加。
+- **Shaders 图片填充**：把 `shader.png`（或 `.jpg`）放到 `Hachimi/`、`meteor-client/` 或 `config/` 下即可；本插件没有内置默认图片。
 - **NoSlowPlus**：GrimAlink 模式只对弓 / 食物 / 药水生效，其它物品仍按 Grim50 处理。
 - **ElytraJump**：跨版本至 **1.20.5–1.20.6** 才能正常使用，其他版本可能引发回弹（rubber-band）。
 - Grim 相关模块（NoSlowPlus、NoFallPlus、NoWeb 等）可能随 Grim 更新而失效。
@@ -55,6 +56,12 @@
 ---
 
 ## 更新日志
+
+### v1.1.1
+
+- **Shaders**：完整移植 OpenHachimi 的 Shaders 效果——支持贴图 / 纯色、描边模式（Custom / Bloom / Default / Off）、发光 / 内发光、填充模式（DEFAULT / GRADIENT / MARBLE / RAINBOW）、点阵、图片混合和第一人称手部；新增箱子 / 末影箱 / 潜影盒、好友颜色等目标。
+- **Shaders**：修复第一人称时自己的模型遮挡镜头、物品与末影水晶的贴图覆盖纯色、纯色模式未隐藏原版实体、遮罩深度与描边宽度、调试残留等问题。
+- **Shaders**：开启 `texture` 时也会叠加实体类别颜色（原版贴图 + 半透明颜色填充 + 颜色描边）。
 
 ### v1.1.0
 

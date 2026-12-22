@@ -1,10 +1,11 @@
 package me.cute.addon.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import java.util.SequencedMap;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.render.OutlineVertexConsumerProvider;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
@@ -19,10 +20,14 @@ import net.minecraft.client.util.BufferAllocator;
  *
  * <p>1.21.11 的实体渲染拆成了两步：{@code EntityRenderManager.render(state, ...)}
  * 只把绘制命令塞进 {@code OrderedRenderCommandQueue}，真正落笔由
- * {@code RenderDispatcher} + {@code VertexConsumerProvider.Immediate} 完成。
+ * {@code RenderDispatcher} + {@link VertexConsumerProvider.Immediate} 完成。
  * 因此想「把实体再画一遍到离屏 FBO」，必须自建一套 queue/dispatcher，
  * 并用 {@link RenderSystem#outputColorTextureOverride} 把 RenderLayer 的输出重定向到目标 FBO
  * （原版 GUI 里的实体预览也是这么做的）。
+ *
+ * <p>绘制顺序：普通贴图绘制先落笔，{@code outlineVertexConsumers.draw()} 最后落笔。
+ * 这样在「纯色模式」（实体状态设置了 {@code outlineColor}）下，扁平描边图层会覆盖掉贴图；
+ * 在「贴图模式」（未设置 {@code outlineColor}）下则保留贴图。
  */
 public final class EntityMaskRenderer {
    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("Hachimi/OffscreenEntities");
@@ -102,8 +107,8 @@ public final class EntityMaskRenderer {
          return;
       }
 
-      com.mojang.blaze3d.textures.GpuTextureView previousColor = RenderSystem.outputColorTextureOverride;
-      com.mojang.blaze3d.textures.GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride;
+      GpuTextureView previousColor = RenderSystem.outputColorTextureOverride;
+      GpuTextureView previousDepth = RenderSystem.outputDepthTextureOverride;
       try {
          if (clearDepth && target.getDepthAttachment() != null) {
             RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(target.getDepthAttachment(), 1.0);
@@ -111,8 +116,8 @@ public final class EntityMaskRenderer {
          RenderSystem.outputColorTextureOverride = target.getColorAttachmentView();
          RenderSystem.outputDepthTextureOverride = target.getDepthAttachmentView();
          dispatcher.render();
-         outlineVertexConsumers.draw();
          immediate.draw();
+         outlineVertexConsumers.draw();
       } catch (Throwable throwable) {
          if (!errorLogged) {
             errorLogged = true;

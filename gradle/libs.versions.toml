@@ -1,7 +1,7 @@
 # 版本目录：所有版本号集中在这里，改版本只动这个文件。
 # 1.21.11 这一组版本与 Meteor Client 自己的 1.21.11 分支完全对齐。
 [versions]
-mod-version = "1.1.0"
+mod-version = "1.1.1"
 
 # Minecraft / Fabric  https://fabricmc.net/develop
 jdk = "21"

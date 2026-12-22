@@ -4,6 +4,6 @@ import net.minecraft.client.gl.SimpleFramebuffer;
 
 public class FramebufferFramebuffer3 extends SimpleFramebuffer {
    public FramebufferFramebuffer3() {
-      super("hachimi_effect", 1, 1, false);
+      super("hachimi_effect", 1, 1, true);
    }
 }

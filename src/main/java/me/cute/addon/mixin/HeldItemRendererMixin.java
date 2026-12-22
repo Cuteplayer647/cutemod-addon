@@ -1,6 +1,8 @@
 package me.cute.addon.mixin;
 
 import me.cute.addon.modules.Animations;
+import me.cute.addon.modules.Shaders;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.item.HeldItemRenderer;
@@ -80,5 +82,22 @@ public abstract class HeldItemRendererMixin {
         matrices.pop();
 
         ci.cancel();
+    }
+
+    /** 纯色 Shaders + Hands 时隐藏正常的第一人称手部，只保留 Shaders 自己的手部效果。 */
+    @Inject(
+        method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V",
+        at = @At("HEAD"),
+        cancellable = true
+    )
+    private void cutemod$shadersHideFirstPersonItem(
+        float tickProgress,
+        MatrixStack matrices,
+        OrderedRenderCommandQueue queue,
+        ClientPlayerEntity player,
+        int light,
+        CallbackInfo ci
+    ) {
+        if (Shaders.shouldHideFirstPersonHand()) ci.cancel();
     }
 }
